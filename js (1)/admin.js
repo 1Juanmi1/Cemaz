@@ -1,5 +1,6 @@
 let filtrosSolicitudesActuales = {};
 let seccionSolicitudesAdmin = "pendientes";
+let productosAdminCompactos = localStorage.getItem("productosAdminCompactos") === "true";
 
 function mostrarSolicitudesAdmin(
     filtros = filtrosSolicitudesActuales,
@@ -94,6 +95,9 @@ function mostrarSolicitudesAdmin(
                 <p>${escaparHTML(solicitud.categoria || "Sin categoría")}</p>
                 <p>${fecha ? new Date(fecha).toLocaleString("es") : escaparHTML(solicitud.fecha || "Fecha desconocida")}</p>
                 <p>Estado general: <strong>${escaparHTML(solicitud.estado || "Pendiente")}</strong></p>
+                ${solicitud.urgente === true
+                    ? `<p class="urgent-badge" role="note">🚨 Pedido urgente</p>`
+                    : ""}
                 ${solicitud.observaciones
                     ? `<p class="request-observation"><strong>Observaciones / producto faltante:</strong><br>${escaparHTML(solicitud.observaciones)}</p>`
                     : ""}
@@ -428,6 +432,12 @@ let html = `
 
 <button onclick="mostrarConfiguracion()">
 ⚙ Configuración
+</button>
+
+<button id="toggleVistaProductosAdmin" class="view-toggle"
+    aria-pressed="${productosAdminCompactos}"
+    onclick="alternarVistaProductosAdmin()">
+    ${productosAdminCompactos ? "▦ Vista completa" : "☰ Vista compacta"}
 </button>
 
 <hr>
@@ -941,6 +951,24 @@ function renderListadoProductos(lista){
         return;
     }
 
+    if(productosAdminCompactos){
+        contenedor.className = "admin-product-list";
+        contenedor.innerHTML = lista.map(producto => `
+            <article class="admin-product-row">
+                <div>
+                    <strong>${escaparHTML(producto.nombre)}</strong>
+                    <span>${escaparHTML(producto.categoria || "-")}</span>
+                </div>
+                <div class="admin-product-actions">
+                    <button onclick="editarProducto(${producto.id})">✏ Editar</button>
+                    <button onclick="eliminarProducto(${producto.id})">🗑 Eliminar</button>
+                </div>
+            </article>
+        `).join("");
+        return;
+    }
+
+    contenedor.className = "";
     contenedor.innerHTML = lista.map(producto => `
         <article class="producto-card">
             <h3>${escaparHTML(producto.nombre)}</h3>
@@ -954,6 +982,21 @@ function renderListadoProductos(lista){
             <button onclick="eliminarProducto(${producto.id})">🗑 Eliminar</button>
         </article>
     `).join("");
+}
+
+function alternarVistaProductosAdmin(){
+    productosAdminCompactos = !productosAdminCompactos;
+    localStorage.setItem("productosAdminCompactos", String(productosAdminCompactos));
+
+    const boton = document.getElementById("toggleVistaProductosAdmin");
+    if(boton){
+        boton.textContent = productosAdminCompactos
+            ? "▦ Vista completa"
+            : "☰ Vista compacta";
+        boton.setAttribute("aria-pressed", String(productosAdminCompactos));
+    }
+
+    filtrarProductos();
 }
 
 async function crearProducto(){

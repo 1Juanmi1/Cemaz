@@ -1,5 +1,6 @@
 let carrito = [];
 let observacionesSolicitud = "";
+let solicitudUrgente = false;
 let solicitudEnviando = false;
 let mensajeSolicitud = "";
 
@@ -137,6 +138,11 @@ function actualizarCarrito(){
     });
 
     html += `
+    <label class="urgent-option">
+        <input type="checkbox" ${solicitudUrgente ? "checked" : ""}
+            onchange="solicitudUrgente=this.checked">
+        <span>🚨 Marcar esta compra como urgente</span>
+    </label>
     <label for="observacionesSolicitud">Observaciones o producto faltante/nuevo</label>
     <textarea id="observacionesSolicitud" rows="3"
         placeholder="Escribe aquí si falta un producto o necesitas solicitar uno nuevo..."
@@ -188,6 +194,8 @@ async function enviarSolicitud(){
         productos:
         carrito.map(producto => ({...producto})),
 
+        urgente:solicitudUrgente,
+
         observaciones,
 
         estado:
@@ -223,6 +231,7 @@ async function enviarSolicitud(){
 
     carrito = [];
     observacionesSolicitud = "";
+    solicitudUrgente = false;
     mensajeSolicitud = "Solicitud enviada correctamente. Puedes seguir usando la aplicación.";
 
     actualizarCarrito();

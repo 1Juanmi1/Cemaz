@@ -1,3 +1,25 @@
+const temaGuardado = localStorage.getItem("temaCemaz");
+document.documentElement.dataset.theme = temaGuardado === "oscuro" ? "oscuro" : "claro";
+
+function alternarTema(){
+    const tema = document.documentElement.dataset.theme === "oscuro" ? "claro" : "oscuro";
+    document.documentElement.dataset.theme = tema;
+    localStorage.setItem("temaCemaz", tema);
+
+    document.querySelectorAll("[data-theme-toggle]").forEach(boton => {
+        boton.textContent = tema === "oscuro" ? "☀ Modo claro" : "🌙 Modo oscuro";
+        boton.setAttribute("aria-label", tema === "oscuro" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+    });
+}
+
+function botonTemaHTML(){
+    const temaOscuro = document.documentElement.dataset.theme === "oscuro";
+    return `<button type="button" data-theme-toggle onclick="alternarTema()"
+        aria-label="${temaOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}">
+        ${temaOscuro ? "☀ Modo claro" : "🌙 Modo oscuro"}
+    </button>`;
+}
+
 function mostrarLogin() {
 
     document.getElementById("app").innerHTML = `
@@ -24,11 +46,9 @@ function mostrarLogin() {
 
         </button>
 
-        <p class="muted" role="status">
-            ${firebaseEstaConfigurado()
-                ? "Ingresa tu usuario y contraseña. El administrador puede usar su correo."
-                : "Modo local: las cuentas y solicitudes no se sincronizan entre dispositivos."}
-        </p>
+        ${firebaseEstaConfigurado()
+            ? ""
+            : `<p class="muted" role="status">Modo local: las cuentas y solicitudes no se sincronizan entre dispositivos.</p>`}
 
     </div>
 
@@ -96,6 +116,8 @@ function mostrarSistema() {
                     Bienvenido ${escaparHTML(usuarioActual.usuario)}
                 </h2>
 
+                ${botonTemaHTML()}
+
             </div>
 
             <div id="listaProductos">
@@ -123,6 +145,8 @@ function mostrarSistema() {
                     🚪 Salir
 
                 </button>
+
+                ${botonTemaHTML()}
 
             </div>
 

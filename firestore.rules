@@ -47,7 +47,9 @@ service cloud.firestore {
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.usuario == userName() &&
         request.resource.data.categoria == userCategory() &&
-        request.resource.data.estado == 'Pendiente';
+        request.resource.data.estado == 'Pendiente' &&
+        (!('urgente' in request.resource.data) ||
+          request.resource.data.urgente is bool);
       allow update, delete: if isAdmin();
     }
 

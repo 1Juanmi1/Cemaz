@@ -324,7 +324,7 @@ font-size:18px;
 
 #buscarUsuario{
 
-background:white;
+background:var(--surface);
 
 border-radius:12px;
 
@@ -407,6 +407,7 @@ body{
 .topbar{
     min-height:72px;
     padding:16px 22px;
+    background:var(--surface);
     border:1px solid var(--border);
     border-radius:16px;
     box-shadow:var(--shadow);
@@ -603,7 +604,7 @@ input:focus,select:focus,textarea:focus{
     margin:18px 0;
     border:1px solid var(--border);
     border-radius:14px;
-    background:rgba(255,255,255,.65);
+    background:var(--surface);
 }
 
 .catalog-group summary{
@@ -690,6 +691,7 @@ input:focus,select:focus,textarea:focus{
     width:min(420px,calc(100% - 32px));
     margin:clamp(48px,12vh,120px) auto;
     padding:32px;
+    background:var(--surface);
     border:1px solid var(--border);
     border-radius:20px;
     box-shadow:var(--shadow);
@@ -737,4 +739,104 @@ input:focus,select:focus,textarea:focus{
         width:calc(50% - 10px);
         text-align:center;
     }
+
+    .admin-product-row{
+        align-items:flex-start;
+        flex-direction:column;
+    }
+
+    .admin-product-actions{
+        width:100%;
+    }
+
+    .admin-product-actions button{
+        flex:1;
+    }
+}
+
+.urgent-option{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin:10px 0;
+    color:var(--ink);
+    font-weight:600;
+}
+
+.urgent-option input{
+    width:20px;
+    min-height:20px;
+    margin:0;
+    accent-color:#b93824;
+}
+
+.urgent-badge{
+    display:inline-block;
+    margin:10px 0;
+    padding:6px 10px;
+    color:#8a2e20;
+    background:#fff0eb;
+    border:1px solid #efc3b6;
+    border-radius:999px;
+    font-weight:700;
+}
+
+.view-toggle{
+    margin-top:12px;
+}
+
+.admin-product-list{
+    display:grid;
+    gap:8px;
+}
+
+.admin-product-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:10px 14px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:12px;
+}
+
+.admin-product-row > div:first-child{
+    display:grid;
+    gap:2px;
+}
+
+.admin-product-row span{
+    color:var(--muted);
+    font-size:.9rem;
+}
+
+.admin-product-actions{
+    display:flex;
+    gap:8px;
+}
+
+html[data-theme="oscuro"]{
+    color-scheme:dark;
+    --coffee-950:#17120f;
+    --coffee-800:#dbc2ad;
+    --coffee-700:#9b7357;
+    --coffee-600:#c0926f;
+    --cream-100:#1c1917;
+    --cream-200:#302923;
+    --ink:#f1e9e2;
+    --muted:#b8aaa0;
+    --border:#493d34;
+    --surface:#28221e;
+    --shadow:0 12px 32px rgba(0,0,0,.24);
+}
+
+html[data-theme="oscuro"] .sidebar{
+    background:linear-gradient(180deg,#100d0b,#211914);
+}
+
+html[data-theme="oscuro"] .urgent-badge{
+    color:#ffc2b3;
+    background:#49251e;
+    border-color:#754136;
 }

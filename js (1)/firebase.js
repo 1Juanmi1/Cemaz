@@ -26,7 +26,7 @@ function reportarErrorFirebase(operacion, error, mostrarAlerta = true){
 
     const mensaje = error?.code === "permission-denied"
         ? operacion === "guardar solicitudes"
-            ? `Firestore rechazó ${operacion}. Verifica las reglas publicadas y que el perfil tenga UID, usuario, categoría y activo: true.`
+            ? `Firestore rechazó ${operacion}. Publica firestore.rules desde la consola del mismo proyecto y confirma que el perfil tenga UID, usuario, categoría y activo: true.`
             : `Firestore rechazó ${operacion}. Verifica que las reglas actuales estén publicadas en el proyecto correcto y que el perfil tenga rol: "admin" y activo: true.`
         : `No se pudo ${operacion} en Firebase. Revisa tu conexión e inténtalo de nuevo.`;
 
