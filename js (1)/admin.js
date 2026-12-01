@@ -1,6 +1,13 @@
 let filtrosSolicitudesActuales = {};
 let seccionSolicitudesAdmin = "pendientes";
-let productosAdminCompactos = localStorage.getItem("productosAdminCompactos") === "true";
+let productosAdminCompactos = localStorage.getItem("productosAdminCompactos") !== "false";
+let filtrosProductosAdmin = {
+    texto:"",
+    categoria:"",
+    subcategoria:""
+};
+let paginaProductosAdmin = 1;
+const productosPorPaginaAdmin = 30;
 
 function mostrarSolicitudesAdmin(
     filtros = filtrosSolicitudesActuales,
@@ -409,11 +416,6 @@ const categoriaOptions = categorias.map(categoria =>
     `<option value="${escaparHTML(categoria)}">${escaparHTML(categoria)}</option>`
 ).join("");
 
-const categoriaFiltroOptions = `
-    <option value="">Todas</option>
-    ${categoriaOptions}
-`;
-
 const unidadOptions = unidades.map(unidad =>
     `<option value="${escaparHTML(unidad)}">${escaparHTML(unidad)}</option>`
 ).join("");
@@ -421,89 +423,85 @@ const unidadOptions = unidades.map(unidad =>
 const subcategoriaOptions = [...new Set(
     productos.map(producto => producto.subcategoria).filter(Boolean)
 )].sort((a, b) => a.localeCompare(b, "es")).map(subcategoria =>
-    `<option value="${escaparHTML(subcategoria)}">${escaparHTML(subcategoria)}</option>`
+    `<option value="${escaparHTML(subcategoria)}" ${subcategoria === filtrosProductosAdmin.subcategoria ? "selected" : ""}>${escaparHTML(subcategoria)}</option>`
 ).join("");
+
+const categoriasTabs = [
+    `<button type="button" class="admin-category-tab ${filtrosProductosAdmin.categoria ? "" : "active"}"
+        aria-pressed="${!filtrosProductosAdmin.categoria}"
+        onclick="seleccionarCategoriaProductosAdmin('')">Todos <span>${productos.length}</span></button>`,
+    ...categorias.map(categoria => {
+        const total = productos.filter(producto => producto.categoria === categoria).length;
+        const categoriaArgumento = escaparHTML(JSON.stringify(categoria));
+        const categoriaEscapada = escaparHTML(categoria);
+
+        return `<button type="button" class="admin-category-tab ${categoria === filtrosProductosAdmin.categoria ? "active" : ""}"
+            aria-pressed="${categoria === filtrosProductosAdmin.categoria}"
+            onclick="seleccionarCategoriaProductosAdmin(${categoriaArgumento})">
+            ${categoriaEscapada} <span>${total}</span>
+        </button>`;
+    })
+].join("");
 
 let html = `
 
-<h2>📦 Administrar Productos</h2>
+<div class="admin-section-heading">
+    <div>
+        <p class="admin-eyebrow">CATÁLOGO</p>
+        <h2>Productos</h2>
+        <p class="muted">Administra nombres, categorías, unidades y precios.</p>
+    </div>
 
-<p class="muted">Catálogo de Cemaz cargado con precios pendientes.</p>
+    <div class="admin-section-actions">
+        <button type="button" class="button-secondary" onclick="mostrarConfiguracion()">⚙ Configuración</button>
+        <button type="button" onclick="document.getElementById('formularioNuevoProducto').open=true; document.getElementById('formularioNuevoProducto').scrollIntoView({behavior:'smooth', block:'center'});">
+            ＋ Agregar producto
+        </button>
+    </div>
+</div>
 
-<button onclick="mostrarConfiguracion()">
-⚙ Configuración
-</button>
+<details id="formularioNuevoProducto" class="admin-create-product">
+    <summary>＋ Agregar un producto al catálogo</summary>
+    <div class="admin-create-product-fields">
+        <label>Nombre
+            <input id="nuevoNombre" placeholder="Ej. Café molido">
+        </label>
+        <label>Precio
+            <input id="nuevoPrecio" type="number" placeholder="Opcional" min="0" step="0.01">
+        </label>
+        <label>Subcategoría
+            <input id="nuevaSubcategoria" placeholder="Ej. Bebidas">
+        </label>
+        <label>Unidad
+            <select id="nuevaUnidad"><option value="">Selecciona unidad</option>${unidadOptions}</select>
+        </label>
+        <label>Categoría
+            <select id="nuevaCategoria"><option value="">Selecciona categoría</option>${categoriaOptions}</select>
+        </label>
+        <button type="button" onclick="crearProducto()">Guardar producto</button>
+    </div>
+</details>
 
-<button id="toggleVistaProductosAdmin" class="view-toggle"
-    aria-pressed="${productosAdminCompactos}"
-    onclick="alternarVistaProductosAdmin()">
-    ${productosAdminCompactos ? "▦ Vista completa" : "☰ Vista compacta"}
-</button>
+<section class="admin-product-browser" aria-label="Buscar y filtrar productos">
+    <label class="admin-product-search">
+        <span aria-hidden="true">⌕</span>
+        <input id="buscarProducto" placeholder="Buscar por nombre..."
+            value="${escaparHTML(filtrosProductosAdmin.texto)}"
+            oninput="filtrarProductos()" aria-label="Buscar productos por nombre">
+    </label>
 
-<hr>
+    <div class="admin-category-tabs" role="group" aria-label="Filtrar por categoría">
+        ${categoriasTabs}
+    </div>
 
-<h3>➕ Nuevo Producto</h3>
-
-<input
-id="nuevoNombre"
-placeholder="Nombre">
-
-<input
-id="nuevoPrecio"
-type="number"
-placeholder="Precio"
-min="0"
-step="0.01">
-
-<input
-id="nuevaSubcategoria"
-placeholder="Subcategoría">
-
-<select id="nuevaUnidad">
-
-<option value="">Unidad</option>
-${unidadOptions}
-
-</select>
-
-<select id="nuevaCategoria">
-
-<option value="">Categoría</option>
-${categoriaOptions}
-
-</select>
-
-<button onclick="crearProducto()">
-Guardar Producto
-</button>
-
-<hr>
-
-<h3>🔍 Buscar</h3>
-
-<input
-id="buscarProducto"
-placeholder="Buscar..."
-oninput="filtrarProductos()">
-
-<select
-id="filtroCategoria"
-onchange="filtrarProductos()">
-
-${categoriaFiltroOptions}
-
-</select>
-
-<select
-id="filtroSubcategoria"
-onchange="filtrarProductos()">
-
-<option value="">Todas las subcategorías</option>
-${subcategoriaOptions}
-
-</select>
-
-<hr>
+    <label class="admin-subcategory-filter">
+        Subcategoría
+        <select id="filtroSubcategoria" onchange="filtrarProductos()">
+            <option value="" ${filtrosProductosAdmin.subcategoria ? "" : "selected"}>Todas</option>
+            ${subcategoriaOptions}
+        </select>
+    </label>
+</section>
 
 <div id="contenedorProductos">
 
@@ -518,79 +516,69 @@ document.getElementById(
 renderProductos();
 
 }
+
+function seleccionarCategoriaProductosAdmin(categoria){
+    filtrosProductosAdmin.categoria = categoria;
+    filtrosProductosAdmin.subcategoria = "";
+    paginaProductosAdmin = 1;
+    mostrarPanelProductos();
+}
+
 function mostrarConfiguracion(){
 
-let html = `
+const categoriasHtml = categorias.length
+    ? categorias.map(categoria => `<span class="config-value-chip">${escaparHTML(categoria)}</span>`).join("")
+    : `<p class="empty-state">Todavía no hay categorías.</p>`;
+const unidadesHtml = unidades.length
+    ? unidades.map(unidad => `<span class="config-value-chip">${escaparHTML(unidad)}</span>`).join("")
+    : `<p class="empty-state">Todavía no hay unidades.</p>`;
 
-<h2>
-⚙ Configuración
-</h2>
+const html = `
+    <div class="admin-section-heading">
+        <div>
+            <p class="admin-eyebrow">CATÁLOGO</p>
+            <h2>Configuración</h2>
+            <p class="muted">Organiza las categorías y unidades que usa el catálogo.</p>
+        </div>
+        <button type="button" class="button-secondary" onclick="mostrarPanelProductos()">← Volver a productos</button>
+    </div>
 
-<h3>
-Nueva Categoría
-</h3>
+    <div class="config-grid">
+        <section class="producto-card config-card">
+            <div class="config-card-heading">
+                <div>
+                    <span class="config-icon" aria-hidden="true">▦</span>
+                    <h3>Categorías</h3>
+                </div>
+                <span class="config-count">${categorias.length}</span>
+            </div>
+            <p class="muted">Agrupa los productos para encontrarlos más rápido.</p>
+            <div class="config-add-row">
+                <input id="nuevaCategoriaNombre" placeholder="Ej. Bebidas"
+                    aria-label="Nombre de la nueva categoría">
+                <button type="button" onclick="crearCategoria()">Agregar</button>
+            </div>
+            <div class="config-values">${categoriasHtml}</div>
+        </section>
 
-<input
-id="nuevaCategoriaNombre"
-placeholder="Categoría">
-
-<button
-onclick="crearCategoria()">
-
-Agregar Categoría
-
-</button>
-
-<hr>
-
-<h3>
-Nueva Unidad
-</h3>
-
-<input
-id="nuevaUnidadNombre"
-placeholder="Unidad">
-
-<button
-onclick="crearUnidad()">
-
-Agregar Unidad
-
-</button>
-
-<hr>
-
-<h3>
-Categorías Actuales
-</h3>
-
+        <section class="producto-card config-card">
+            <div class="config-card-heading">
+                <div>
+                    <span class="config-icon" aria-hidden="true">⚖</span>
+                    <h3>Unidades</h3>
+                </div>
+                <span class="config-count">${unidades.length}</span>
+            </div>
+            <p class="muted">Define cómo se mide o entrega cada producto.</p>
+            <div class="config-add-row">
+                <input id="nuevaUnidadNombre" placeholder="Ej. Paquete"
+                    aria-label="Nombre de la nueva unidad">
+                <button type="button" onclick="crearUnidad()">Agregar</button>
+            </div>
+            <div class="config-values">${unidadesHtml}</div>
+        </section>
+    </div>
 `;
-
-categorias.forEach(cat=>{
-
-html += `
-<p>${cat}</p>
-`;
-
-});
-
-html += `
-
-<hr>
-
-<h3>
-Unidades Actuales
-</h3>
-
-`;
-
-unidades.forEach(unidad=>{
-
-html += `
-<p>${unidad}</p>
-`;
-
-});
 
 document.getElementById(
 "listaProductos"
@@ -922,21 +910,38 @@ mostrarUsuarios();
 
 }
 function renderProductos(){
-    renderListadoProductos(productos);
+    filtrarProductos(false);
 }
 
-function filtrarProductos(){
+function filtrarProductos(reiniciarPagina = true){
 
-    const texto = document.getElementById("buscarProducto").value.trim().toLocaleLowerCase();
-    const categoria = document.getElementById("filtroCategoria").value;
-    const subcategoria = document.getElementById("filtroSubcategoria").value;
+    const campoBusqueda = document.getElementById("buscarProducto");
+    const filtroSubcategoria = document.getElementById("filtroSubcategoria");
+
+    if(campoBusqueda){
+        filtrosProductosAdmin.texto = campoBusqueda.value.trim().toLocaleLowerCase();
+    }
+
+    if(filtroSubcategoria){
+        filtrosProductosAdmin.subcategoria = filtroSubcategoria.value;
+    }
+
+    if(reiniciarPagina){
+        paginaProductosAdmin = 1;
+    }
+
     const filtrados = productos.filter(producto =>
-        producto.nombre.toLocaleLowerCase().includes(texto) &&
-        (!categoria || producto.categoria === categoria) &&
-        (!subcategoria || producto.subcategoria === subcategoria)
-    );
+        producto.nombre.toLocaleLowerCase().includes(filtrosProductosAdmin.texto) &&
+        (!filtrosProductosAdmin.categoria || producto.categoria === filtrosProductosAdmin.categoria) &&
+        (!filtrosProductosAdmin.subcategoria || producto.subcategoria === filtrosProductosAdmin.subcategoria)
+    ).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
     renderListadoProductos(filtrados);
+}
+
+function cambiarPaginaProductosAdmin(cambio){
+    paginaProductosAdmin += cambio;
+    filtrarProductos(false);
 }
 
 function renderListadoProductos(lista){
@@ -946,31 +951,75 @@ function renderListadoProductos(lista){
         return;
     }
 
+    const totalPaginas = Math.max(1, Math.ceil(lista.length / productosPorPaginaAdmin));
+    paginaProductosAdmin = Math.min(Math.max(paginaProductosAdmin, 1), totalPaginas);
+    const inicio = (paginaProductosAdmin - 1) * productosPorPaginaAdmin;
+    const productosPagina = lista.slice(inicio, inicio + productosPorPaginaAdmin);
+    const resumen = `
+        <p class="muted product-list-summary">
+            ${lista.length === 0
+                ? "No se encontraron productos."
+                : `Mostrando ${inicio + 1}–${Math.min(inicio + productosPagina.length, lista.length)} de ${lista.length} productos`}
+        </p>
+    `;
+    const paginacion = lista.length > productosPorPaginaAdmin ? `
+        <nav class="admin-product-pagination" aria-label="Páginas de productos">
+            <button type="button" onclick="cambiarPaginaProductosAdmin(-1)"
+                ${paginaProductosAdmin === 1 ? "disabled" : ""}>← Anterior</button>
+            <span>Página ${paginaProductosAdmin} de ${totalPaginas}</span>
+            <button type="button" onclick="cambiarPaginaProductosAdmin(1)"
+                ${paginaProductosAdmin === totalPaginas ? "disabled" : ""}>Siguiente →</button>
+        </nav>
+    ` : "";
+
     if(lista.length === 0){
-        contenedor.innerHTML = `<p class="empty-state">No se encontraron productos.</p>`;
+        contenedor.innerHTML = resumen;
         return;
     }
 
     if(productosAdminCompactos){
-        contenedor.className = "admin-product-list";
-        contenedor.innerHTML = lista.map(producto => `
-            <article class="admin-product-row">
-                <div>
+        contenedor.className = "admin-product-table";
+        const encabezado = `
+            <div class="admin-product-table-header" role="row">
+                <span>Producto</span>
+                <span>Categoría</span>
+                <span>Unidad</span>
+                <span>Precio</span>
+                <span>Acciones</span>
+            </div>
+        `;
+        contenedor.innerHTML = resumen + paginacion + encabezado + productosPagina.map(producto => `
+            <article class="admin-product-row" id="producto-admin-${escaparHTML(producto.id)}" role="row">
+                <div class="admin-product-info" role="cell">
                     <strong>${escaparHTML(producto.nombre)}</strong>
-                    <span>${escaparHTML(producto.categoria || "-")}</span>
+                    <span>${escaparHTML(producto.subcategoria || "Sin subcategoría")}</span>
                 </div>
-                <div class="admin-product-actions">
-                    <button onclick="editarProducto(${producto.id})">✏ Editar</button>
-                    <button onclick="eliminarProducto(${producto.id})">🗑 Eliminar</button>
+                <div class="admin-product-cell" role="cell">
+                    <span class="admin-product-column-label">Categoría</span>
+                    <span>${escaparHTML(producto.categoria || "Sin categoría")}</span>
+                </div>
+                <div class="admin-product-cell" role="cell">
+                    <span class="admin-product-column-label">Unidad</span>
+                    <span>${escaparHTML(producto.unidad || "Sin unidad")}</span>
+                </div>
+                <div class="admin-product-cell" role="cell">
+                    <span class="admin-product-column-label">Precio</span>
+                    <strong class="admin-product-price">${producto.precio !== null && producto.precio !== "" && Number.isFinite(Number(producto.precio))
+                        ? `Q${Number(producto.precio).toFixed(2)}`
+                        : "Sin precio"}</strong>
+                </div>
+                <div class="admin-product-actions" role="cell">
+                    <button type="button" class="button-secondary" onclick="editarProducto(${producto.id})">✏ Editar</button>
+                    <button type="button" class="button-danger" onclick="eliminarProducto(${producto.id})">Eliminar</button>
                 </div>
             </article>
-        `).join("");
+        `).join("") + paginacion;
         return;
     }
 
     contenedor.className = "";
-    contenedor.innerHTML = lista.map(producto => `
-        <article class="producto-card">
+    contenedor.innerHTML = resumen + paginacion + productosPagina.map(producto => `
+        <article class="producto-card" id="producto-admin-${escaparHTML(producto.id)}">
             <h3>${escaparHTML(producto.nombre)}</h3>
             <p>${Number.isFinite(Number(producto.precio)) && producto.precio !== null && producto.precio !== ""
                 ? `💰 Q${Number(producto.precio).toFixed(2)}`
@@ -978,10 +1027,10 @@ function renderListadoProductos(lista){
             <p>📦 ${escaparHTML(producto.unidad || "-")}</p>
             <p>📂 ${escaparHTML(producto.categoria || "-")}</p>
             <p>📁 ${escaparHTML(producto.subcategoria || "-")}</p>
-            <button onclick="editarProducto(${producto.id})">✏ Editar</button>
-            <button onclick="eliminarProducto(${producto.id})">🗑 Eliminar</button>
+            <button type="button" onclick="editarProducto(${producto.id})">✏ Editar</button>
+            <button type="button" class="button-danger" onclick="eliminarProducto(${producto.id})">Eliminar</button>
         </article>
-    `).join("");
+    `).join("") + paginacion;
 }
 
 function alternarVistaProductosAdmin(){
@@ -996,7 +1045,7 @@ function alternarVistaProductosAdmin(){
         boton.setAttribute("aria-pressed", String(productosAdminCompactos));
     }
 
-    filtrarProductos();
+    filtrarProductos(false);
 }
 
 async function crearProducto(){
@@ -1033,8 +1082,9 @@ async function crearProducto(){
 
 function editarProducto(id){
     const producto = productos.find(item => item.id === id);
+    const fila = document.getElementById(`producto-admin-${id}`);
 
-    if(!producto){
+    if(!producto || !fila){
         return;
     }
 
@@ -1046,18 +1096,26 @@ function editarProducto(id){
         `<option value="${escaparHTML(unidad)}" ${producto.unidad === unidad ? "selected" : ""}>${escaparHTML(unidad)}</option>`
     ).join("");
 
-    document.getElementById("contenedorProductos").innerHTML = `
-        <form class="producto-card" onsubmit="guardarEdicionProducto(event, ${id})">
-            <h3>Editar producto</h3>
-            <label>Nombre<input id="editarProductoNombre" value="${escaparHTML(producto.nombre)}" required></label>
-            <label>Precio<input id="editarProductoPrecio" type="number" min="0" step="0.01"
-                value="${producto.precio ?? ""}" placeholder="Pendiente"></label>
-            <label>Categoría<select id="editarProductoCategoria" required>${categoriaOptions}</select></label>
-            <label>Subcategoría<input id="editarProductoSubcategoria"
-                value="${escaparHTML(producto.subcategoria || "")}"></label>
-            <label>Unidad<select id="editarProductoUnidad" required>${unidadOptions}</select></label>
-            <button type="submit">Guardar cambios</button>
-            <button type="button" onclick="mostrarPanelProductos()">Cancelar</button>
+    fila.classList.add("admin-product-editing");
+    fila.innerHTML = `
+        <form class="admin-product-editor" onsubmit="guardarEdicionProducto(event, ${id})">
+            <div class="admin-editor-heading">
+                <div>
+                    <p class="admin-eyebrow">EDITANDO PRODUCTO</p>
+                    <h3>${escaparHTML(producto.nombre)}</h3>
+                </div>
+                <button type="button" class="button-secondary" onclick="filtrarProductos(false)">Cancelar</button>
+            </div>
+            <div class="admin-editor-fields">
+                <label>Nombre<input id="editarProductoNombre" value="${escaparHTML(producto.nombre)}" required></label>
+                <label>Precio<input id="editarProductoPrecio" type="number" min="0" step="0.01"
+                    value="${producto.precio ?? ""}" placeholder="Sin precio"></label>
+                <label>Categoría<select id="editarProductoCategoria" required>${categoriaOptions}</select></label>
+                <label>Subcategoría<input id="editarProductoSubcategoria"
+                    value="${escaparHTML(producto.subcategoria || "")}"></label>
+                <label>Unidad<select id="editarProductoUnidad" required>${unidadOptions}</select></label>
+                <button type="submit">Guardar cambios</button>
+            </div>
         </form>
     `;
 }
@@ -1089,10 +1147,11 @@ async function guardarEdicionProducto(event, id){
     if(!await guardarProductos()){
         Object.assign(producto, copiaAnterior);
         localStorage.setItem("productos", JSON.stringify(productos));
+        filtrarProductos(false);
         editarProducto(id);
         return;
     }
-    mostrarPanelProductos();
+    filtrarProductos(false);
 }
 
 async function eliminarProducto(id){
