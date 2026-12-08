@@ -175,14 +175,18 @@ test("changing cart quantities preserves catalog DOM and only updates quantity i
     ];
     const {context, elements, quantityInputs} = loadWorkspace({products});
     context.mostrarPedidoAdmin();
-    const catalogWrites = elements.get("listaProductos").innerHTMLWrites;
+    const catalogElement = elements.get("catalogoPedidoAdmin");
+    const catalogWrites = catalogElement.innerHTMLWrites;
+    const catalogContent = catalogElement.innerHTML;
     const input = quantityInputs[0];
 
     context.agregarProducto("rice");
     context.establecerCantidadProducto("rice", "3");
     context.quitarProducto("rice");
 
-    assert.equal(elements.get("listaProductos").innerHTMLWrites, catalogWrites);
+    assert.equal(elements.get("catalogoPedidoAdmin"), catalogElement);
+    assert.equal(catalogElement.innerHTMLWrites, catalogWrites);
+    assert.equal(catalogElement.innerHTML, catalogContent);
     assert.equal(quantityInputs[0], input);
     assert.equal(input.value, "2");
 });
@@ -403,6 +407,76 @@ test("Firebase completion reads all transaction documents before writes and is i
     });
     assert.equal(documents.inventoryMovements.size, 1);
     assert.equal(documents.products.get("rice").stock, 3);
+});
+
+test("Firebase completion refreshes a stale local stock cache from transaction results", async () => {
+    const requestId = "request-stale-cache";
+    const request = {
+        id:requestId,
+        productos:[{id:"rice", nombre:"Arroz", cantidad:2, estado:"Comprado"}],
+        estado:"Pendiente",
+        completada:false
+    };
+    const localProducts = [{
+        id:"rice",
+        nombre:"Arroz",
+        stock:1,
+        stockMinimo:0
+    }];
+    const documents = {
+        requests:new Map([[requestId, {...request}]]),
+        products:new Map([["rice", {id:"rice", nombre:"Arroz", stock:5, stockMinimo:1}]]),
+        inventoryMovements:new Map()
+    };
+    let movementId = 0;
+    const db = {
+        collection(name){
+            return {
+                doc(id){
+                    const documentId = id || `movement-${++movementId}`;
+                    return {collection:name, id:documentId};
+                }
+            };
+        },
+        async runTransaction(callback){
+            const transaction = {
+                async get(reference){
+                    const data = documents[reference.collection].get(reference.id);
+                    return {
+                        exists:Boolean(data),
+                        id:reference.id,
+                        data:() => data && {...data}
+                    };
+                },
+                update(reference, changes){
+                    documents[reference.collection].set(reference.id, {
+                        ...documents[reference.collection].get(reference.id),
+                        ...changes
+                    });
+                },
+                set(reference, data){
+                    documents[reference.collection].set(reference.id, data);
+                }
+            };
+            return callback(transaction);
+        }
+    };
+    const state = loadWorkspace({products:localProducts, requests:[request]});
+    state.context.firestoreDb = db;
+
+    await state.context.completarSolicitudConInventario(request);
+
+    assert.equal(documents.products.get("rice").stock, 3);
+    assert.equal(localProducts[0].stock, 3);
+    assert.equal(
+        JSON.parse(state.localStorage.getItem("productos"))[0].stock,
+        3
+    );
+
+    localProducts[0].stock = 1;
+    const repeated = await state.context.completarSolicitudConInventario(request);
+    assert.equal(repeated.yaAplicada, true);
+    assert.equal(localProducts[0].stock, 3);
 });
 
 test("Firebase completion with insufficient stock performs no writes", async () => {

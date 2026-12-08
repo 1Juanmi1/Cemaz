@@ -634,10 +634,23 @@ async function completarSolicitudConInventario(solicitud){
                 id:String(solicitud.id)
             };
             if(solicitudEstaCompletada(solicitudActual)){
+                const stocksActualizados = [];
+                for(const item of obtenerProductosComprados(solicitudActual)){
+                    const referencia = firestoreDb.collection("products").doc(String(item.id));
+                    const snapshot = await transaccion.get(referencia);
+                    if(snapshot.exists){
+                        const productoActual = snapshot.data();
+                        stocksActualizados.push({
+                            id:productoActual.id ?? snapshot.id ?? item.id,
+                            stock:productoActual.stock
+                        });
+                    }
+                }
                 return {
                     ok:true,
                     yaAplicada:true,
                     faltantes:[],
+                    stocksActualizados,
                     solicitudActualizada:solicitudActual
                 };
             }
@@ -667,14 +680,15 @@ async function completarSolicitudConInventario(solicitud){
 
             const descuentos = validacion.descuentos;
             const movimientos = movimientosPedido(solicitudActual, descuentos, catalogo);
+            const stocksActualizados = [];
             descuentos.forEach(descuento => {
                 const referencia = firestoreDb.collection("products").doc(String(descuento.id));
                 const producto = catalogo.find(item =>
                     String(item.id) === String(descuento.id)
                 );
-                transaccion.update(referencia, {
-                    stock:Number(producto.stock) - descuento.cantidad
-                });
+                const stock = Number(producto.stock) - descuento.cantidad;
+                transaccion.update(referencia, {stock});
+                stocksActualizados.push({id:producto.id, stock});
             });
             movimientos.forEach(movimiento => {
                 const referencia = firestoreDb.collection("inventoryMovements")
@@ -690,6 +704,7 @@ async function completarSolicitudConInventario(solicitud){
                 ok:true,
                 yaAplicada:false,
                 faltantes:[],
+                stocksActualizados,
                 descuentos,
                 solicitudActualizada:{
                     ...solicitudActual,
@@ -700,18 +715,17 @@ async function completarSolicitudConInventario(solicitud){
         });
 
         if(resultado.ok){
-            if(!resultado.yaAplicada){
-                (resultado.descuentos || []).forEach(descuento => {
-                    const productoLocal = productos.find(item =>
-                        String(item.id) === String(descuento.id)
-                    );
-                    if(productoLocal){
-                        productoLocal.stock =
-                            Number(productoLocal.stock) - descuento.cantidad;
-                    }
-                });
-                localStorage.setItem("productos", JSON.stringify(productos));
-            }
+            (resultado.stocksActualizados || []).forEach(productoActualizado => {
+                const productoLocal = productos.find(item =>
+                    String(item.id) === String(productoActualizado.id)
+                );
+                if(productoLocal &&
+                    Object.prototype.hasOwnProperty.call(productoActualizado, "stock")
+                ){
+                    productoLocal.stock = productoActualizado.stock;
+                }
+            });
+            localStorage.setItem("productos", JSON.stringify(productos));
             const solicitudLocal = obtenerSolicitudEnMemoria(solicitud);
             Object.assign(solicitudLocal, resultado.solicitudActualizada || {
                 completada:true,
