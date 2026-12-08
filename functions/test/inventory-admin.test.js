@@ -68,6 +68,7 @@ function loadAdmin(options = {}){
     const products = options.products || [];
     const localStorage = createLocalStorage();
     const savedMovements = [];
+    let productSaveCalls = 0;
     const context = vm.createContext({
         localStorage,
         document:{
@@ -95,6 +96,7 @@ function loadAdmin(options = {}){
         usuarios:[],
         renderProductos(){},
         guardarProductos:async () => {
+            productSaveCalls += 1;
             localStorage.setItem("productos", JSON.stringify(products));
             return options.saveProducts
                 ? options.saveProducts(products)
@@ -106,7 +108,12 @@ function loadAdmin(options = {}){
                 ? options.saveMovement(movement)
                 : true;
         },
-        usuarioActual:options.user || {uid:"admin-1", usuario:"Admin", rol:"admin"},
+        usuarioActual:options.user || {
+            uid:"admin-1",
+            usuario:"Admin",
+            rol:"admin",
+            activo:true
+        },
         console
     });
     const elements = new Map();
@@ -121,7 +128,17 @@ function loadAdmin(options = {}){
     context.mostrarPanelProductos = () => {};
     context.filtrarProductos = () => {};
 
-    return {context, elements, alerts, localStorage, savedMovements, products};
+    return {
+        context,
+        elements,
+        alerts,
+        localStorage,
+        savedMovements,
+        products,
+        get productSaveCalls(){
+            return productSaveCalls;
+        }
+    };
 }
 
 test("product creation treats empty stock as uncontrolled and defaults minimum to zero", async () => {
@@ -242,6 +259,7 @@ test("editing product rejects invalid stock values without changing saved fields
 
 test("catalog migration keeps existing product ID and inventory values", () => {
     const localStorage = createLocalStorage({
+        catalogoCemazVersion:"3",
         productos:JSON.stringify([{
             id:"rice-77",
             nombre:"Arroz",
@@ -280,6 +298,13 @@ test("catalog migration keeps existing product ID and inventory values", () => {
     assert.equal(producto.stock, 12);
     assert.equal(producto.stockMinimo, 4);
     assert.equal(producto.nota, "custom");
+    assert.equal(localStorage.getItem("catalogoCemazVersion"), "4");
+    const seededProduct = vm.runInContext(
+        'productos.find(item => item.nombre === "Adobado")',
+        context
+    );
+    assert.equal(seededProduct.stock, null);
+    assert.equal(seededProduct.stockMinimo, 0);
 });
 
 test("manual entries and adjustments update stock and persist auditable movements", async () => {
@@ -314,6 +339,15 @@ test("manual entries and adjustments update stock and persist auditable movement
             motivo:"Consumo de pedido"
         }),
         true
+    );
+    assert.equal(
+        await context.registrarMovimientoInventario({
+            productoId:"rice-1",
+            tipo:"pedido",
+            cantidad:-2,
+            motivo:"Cantidad inválida"
+        }),
+        false
     );
 
     assert.equal(products[0].stock, 11);
@@ -368,6 +402,25 @@ test("manual entries initialize uncontrolled stock and roll back failed saves", 
         stockMinimo:0
     }]);
     assert.equal(localStorage.getItem("inventoryMovements"), null);
+});
+
+test("movement writes require an active admin before persisting locally", async () => {
+    for(const user of [
+        {uid:"user-1", usuario:"Usuario", rol:"usuario", activo:true},
+        {uid:"inactive-admin", usuario:"Admin", rol:"admin", activo:false}
+    ]){
+        const products = [{id:1, nombre:"Arroz", stock:10, stockMinimo:3}];
+        const state = loadAdmin({products, user});
+
+        assert.equal(
+            await state.context.registrarEntradaInventario(1, "2", "Reposición"),
+            false
+        );
+        assert.equal(products[0].stock, 10);
+        assert.equal(state.productSaveCalls, 0);
+        assert.equal(state.savedMovements.length, 0);
+        assert.equal(state.localStorage.getItem("inventoryMovements"), null);
+    }
 });
 
 test("minimum stock updates require a nonnegative integer", async () => {

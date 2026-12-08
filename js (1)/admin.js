@@ -190,6 +190,11 @@ async function guardarStockMinimo(productoId, valor){
 }
 
 async function registrarMovimientoInventario(movimiento){
+    if(usuarioActual?.rol !== "admin" || usuarioActual?.activo !== true){
+        alert("Solo un administrador activo puede registrar movimientos de inventario.");
+        return false;
+    }
+
     const motivo = String(movimiento?.motivo || "").trim();
     const productoId = movimiento?.productoId;
     const producto = productos.find(item =>
@@ -213,12 +218,7 @@ async function registrarMovimientoInventario(movimiento){
         }
         cantidad = validacion.cantidad;
     }else if(tipo === "pedido"){
-        const cantidadPedido = typeof cantidad === "number"
-            ? Math.abs(cantidad)
-            : typeof cantidad === "string" && cantidad.trim().startsWith("-")
-                ? cantidad.trim().slice(1)
-                : cantidad;
-        const validacion = validarCantidadInventario(cantidadPedido);
+        const validacion = validarCantidadInventario(cantidad);
         if(!validacion.valida || !Number.isSafeInteger(validacion.cantidad)){
             alert("La cantidad del pedido debe ser un entero mayor o igual a cero.");
             return false;

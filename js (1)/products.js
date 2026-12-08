@@ -4,7 +4,9 @@ function crearProductosCatalogo(categoria, subcategoria, unidad, nombres){
         categoria,
         subcategoria,
         unidad,
-        precio:null
+        precio:null,
+        stock:null,
+        stockMinimo:0
     }));
 }
 
@@ -229,7 +231,7 @@ function normalizarNombreCatalogo(valor){
 
 function cargarCatalogoCemaz(){
     // Incrementa esta versión solo cuando se requiera migrar el catálogo inicial otra vez.
-    const versionCatalogo = "3";
+    const versionCatalogo = "4";
 
     if(localStorage.getItem("catalogoCemazVersion") === versionCatalogo){
         return;
