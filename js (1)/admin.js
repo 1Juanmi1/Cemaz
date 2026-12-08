@@ -8,6 +8,288 @@ let filtrosProductosAdmin = {
 };
 let paginaProductosAdmin = 1;
 const productosPorPaginaAdmin = 30;
+let busquedaInventarioAdmin = "";
+
+function mostrarInventario(){
+    const catalogo = [...productos].sort((a, b) =>
+        String(a.nombre || "").localeCompare(String(b.nombre || ""), "es")
+    );
+    const busqueda = busquedaInventarioAdmin.trim().toLocaleLowerCase();
+    const productosFiltrados = catalogo.filter(producto =>
+        [producto.nombre, producto.categoria, producto.unidad]
+            .some(valor => String(valor || "").toLocaleLowerCase().includes(busqueda))
+    );
+    const productosBajos = new Set(
+        productosConStockBajo(productos).map(producto => String(producto.id))
+    );
+    const filas = productosFiltrados.length
+        ? productosFiltrados.map(producto => {
+            const id = escaparHTML(JSON.stringify(producto.id));
+            const stockControlado = validarCantidadInventario(producto.stock).valida;
+            const minimoValido = validarCantidadInventario(producto.stockMinimo).valida;
+            const stockBajo = productosBajos.has(String(producto.id));
+            const minimo = minimoValido ? Number(producto.stockMinimo) : 0;
+
+            return `
+                <tr class="${stockBajo ? "inventory-low-stock" : ""}">
+                    <th scope="row">${escaparHTML(producto.nombre || "Sin nombre")}</th>
+                    <td>${escaparHTML(producto.categoria || "Sin categoría")}</td>
+                    <td>${escaparHTML(producto.unidad || "—")}</td>
+                    <td>${stockControlado ? Number(producto.stock) : "Sin control"}</td>
+                    <td>
+                        <label class="inventory-minimum-label">
+                            <span class="inventory-sr-only">Stock mínimo de ${escaparHTML(producto.nombre || "")}</span>
+                            <input type="number" min="0" step="1" value="${minimo}"
+                                onchange="guardarStockMinimo(${id}, this.value)">
+                        </label>
+                    </td>
+                    <td><span class="inventory-status ${stockBajo ? "inventory-status-low" : ""}">
+                        ${stockBajo ? "Stock bajo" : stockControlado ? "Disponible" : "Sin control"}
+                    </span></td>
+                </tr>
+            `;
+        }).join("")
+        : `<tr><td class="inventory-empty" colspan="6">No hay productos que coincidan con la búsqueda.</td></tr>`;
+
+    const opcionesProductos = catalogo.map(producto =>
+        `<option value="${escaparHTML(String(producto.id))}">${escaparHTML(producto.nombre || "Sin nombre")}</option>`
+    ).join("");
+
+    document.getElementById("listaProductos").innerHTML = `
+        <section class="inventory-panel">
+            <header class="admin-section-heading">
+                <div>
+                    <p class="admin-eyebrow">ADMINISTRACIÓN</p>
+                    <h2>Inventario</h2>
+                    <p class="muted">Consulta existencias, niveles mínimos y registra movimientos.</p>
+                </div>
+                <button type="button" class="button-secondary" onclick="mostrarPanelProductos()">← Productos</button>
+            </header>
+
+            <label class="inventory-search">
+                <span>Buscar por nombre, categoría o unidad</span>
+                <input type="search" value="${escaparHTML(busquedaInventarioAdmin)}"
+                    oninput="filtrarInventario(this.value)" aria-label="Buscar inventario">
+            </label>
+
+            <div class="inventory-table-wrap">
+                <table class="inventory-table">
+                    <thead><tr>
+                        <th scope="col">Producto</th>
+                        <th scope="col">Categoría</th>
+                        <th scope="col">Unidad</th>
+                        <th scope="col">Stock</th>
+                        <th scope="col">Mínimo</th>
+                        <th scope="col">Estado</th>
+                    </tr></thead>
+                    <tbody>${filas}</tbody>
+                </table>
+            </div>
+
+            <form class="inventory-movement-form" onsubmit="registrarMovimientoDesdeFormulario(event)">
+                <div>
+                    <p class="admin-eyebrow">MOVIMIENTO MANUAL</p>
+                    <h3>Actualizar existencias</h3>
+                </div>
+                <label>Producto
+                    <select id="inventoryMovementProduct" required>
+                        <option value="">Selecciona un producto</option>${opcionesProductos}
+                    </select>
+                </label>
+                <label>Tipo
+                    <select id="inventoryMovementType" onchange="actualizarAyudaMovimientoInventario()">
+                        <option value="entrada">Entrada</option>
+                        <option value="ajuste">Ajuste (+/-)</option>
+                    </select>
+                </label>
+                <label>Cantidad
+                    <input id="inventoryMovementQuantity" type="number" step="1" min="0" required>
+                </label>
+                <label>Motivo
+                    <input id="inventoryMovementReason" maxlength="240" required
+                        placeholder="Ej. Compra o merma">
+                </label>
+                <p id="inventoryMovementHelp" class="inventory-help">Registra una cantidad recibida.</p>
+                <button type="submit">Guardar movimiento</button>
+            </form>
+        </section>
+    `;
+}
+
+function filtrarInventario(texto){
+    busquedaInventarioAdmin = String(texto || "");
+    mostrarInventario();
+    const campo = document.querySelector(".inventory-search input");
+    if(campo){
+        campo.focus();
+        campo.setSelectionRange(busquedaInventarioAdmin.length, busquedaInventarioAdmin.length);
+    }
+}
+
+function actualizarAyudaMovimientoInventario(){
+    const tipo = document.getElementById("inventoryMovementType").value;
+    const cantidad = document.getElementById("inventoryMovementQuantity");
+    const ayuda = document.getElementById("inventoryMovementHelp");
+    if(tipo === "ajuste"){
+        cantidad.removeAttribute("min");
+        ayuda.textContent = "Usa un valor negativo para descontar existencias.";
+    }else{
+        cantidad.min = "0";
+        ayuda.textContent = "Registra una cantidad recibida.";
+    }
+}
+
+async function registrarMovimientoDesdeFormulario(event){
+    event.preventDefault();
+    const productoId = document.getElementById("inventoryMovementProduct").value;
+    const tipo = document.getElementById("inventoryMovementType").value;
+    const cantidad = document.getElementById("inventoryMovementQuantity").value;
+    const motivo = document.getElementById("inventoryMovementReason").value;
+    const guardado = tipo === "entrada"
+        ? await registrarEntradaInventario(productoId, cantidad, motivo)
+        : await registrarMovimientoInventario({
+            productoId,
+            tipo,
+            cantidad:Number(cantidad),
+            motivo
+        });
+
+    if(guardado){
+        mostrarInventario();
+    }
+}
+
+async function registrarEntradaInventario(productoId, valor, motivo){
+    return registrarMovimientoInventario({
+        productoId,
+        tipo:"entrada",
+        cantidad:valor,
+        motivo
+    });
+}
+
+async function guardarStockMinimo(productoId, valor){
+    const producto = productos.find(item => String(item.id) === String(productoId));
+    const validacion = validarCantidadInventario(valor);
+    if(!producto || !validacion.valida || !Number.isSafeInteger(validacion.cantidad)){
+        alert("El stock mínimo debe ser un entero mayor o igual a cero.");
+        mostrarInventario();
+        return false;
+    }
+
+    const minimoAnterior = producto.stockMinimo;
+    producto.stockMinimo = validacion.cantidad;
+    if(!await guardarProductos()){
+        producto.stockMinimo = minimoAnterior;
+        localStorage.setItem("productos", JSON.stringify(productos));
+        alert("No se pudo guardar el stock mínimo.");
+        return false;
+    }
+    mostrarInventario();
+    return true;
+}
+
+async function registrarMovimientoInventario(movimiento){
+    const motivo = String(movimiento?.motivo || "").trim();
+    const productoId = movimiento?.productoId;
+    const producto = productos.find(item =>
+        String(item.id) === String(productoId)
+    );
+    const tipo = movimiento?.tipo;
+    let cantidad = movimiento?.cantidad;
+
+    if(productoId === null || productoId === undefined || String(productoId).trim() === "" ||
+        !producto || !motivo || !["entrada", "ajuste", "pedido"].includes(tipo)
+    ){
+        alert("El movimiento requiere un producto, un tipo válido y un motivo.");
+        return false;
+    }
+
+    if(tipo === "entrada"){
+        const validacion = validarCantidadInventario(cantidad);
+        if(!validacion.valida){
+            alert("La cantidad de entrada debe ser un entero mayor o igual a cero.");
+            return false;
+        }
+        cantidad = validacion.cantidad;
+    }else if(tipo === "pedido"){
+        const cantidadPedido = typeof cantidad === "number"
+            ? Math.abs(cantidad)
+            : typeof cantidad === "string" && cantidad.trim().startsWith("-")
+                ? cantidad.trim().slice(1)
+                : cantidad;
+        const validacion = validarCantidadInventario(cantidadPedido);
+        if(!validacion.valida || !Number.isSafeInteger(validacion.cantidad)){
+            alert("La cantidad del pedido debe ser un entero mayor o igual a cero.");
+            return false;
+        }
+        cantidad = -validacion.cantidad;
+    }else{
+        if(typeof cantidad === "string" && !/^[+-]?\d+$/.test(cantidad.trim())){
+            alert("La cantidad del movimiento debe ser un número entero.");
+            return false;
+        }
+        cantidad = Number(cantidad);
+        if(!Number.isSafeInteger(cantidad)){
+            alert("La cantidad del ajuste debe ser un número entero.");
+            return false;
+        }
+    }
+
+    const stockActualValido = validarCantidadInventario(producto.stock);
+    if(producto.stock !== null && producto.stock !== undefined && !stockActualValido.valida){
+        alert("El stock actual del producto no es válido.");
+        return false;
+    }
+    const cantidadAnterior = stockActualValido.valida ? stockActualValido.cantidad : 0;
+    const cantidadNueva = cantidadAnterior + cantidad;
+    if(!Number.isSafeInteger(cantidadNueva) || cantidadNueva < 0){
+        alert("El movimiento no puede dejar el inventario en negativo.");
+        return false;
+    }
+
+    const stockAnterior = producto.stock;
+    producto.stock = cantidadNueva;
+    if(!await guardarProductos()){
+        producto.stock = stockAnterior;
+        localStorage.setItem("productos", JSON.stringify(productos));
+        return false;
+    }
+
+    let movimientos = [];
+    try{
+        movimientos = JSON.parse(localStorage.getItem("inventoryMovements")) || [];
+    }catch(error){
+        console.error("No se pudieron leer los movimientos locales:", error);
+    }
+    const movimientoGuardado = {
+        id:`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        productoId:producto.id,
+        nombre:producto.nombre || "",
+        tipo,
+        cantidad,
+        cantidadAnterior,
+        cantidadNueva,
+        motivo,
+        uid:usuarioActual?.uid || null,
+        usuario:usuarioActual?.usuario || null,
+        fecha:new Date().toISOString(),
+        creadoEn:Date.now()
+    };
+
+    if(typeof guardarMovimientoInventarioFirebase === "function" &&
+        !await guardarMovimientoInventarioFirebase(movimientoGuardado)
+    ){
+        producto.stock = stockAnterior;
+        localStorage.setItem("productos", JSON.stringify(productos));
+        await guardarProductos();
+        return false;
+    }
+
+    movimientos.push(movimientoGuardado);
+    localStorage.setItem("inventoryMovements", JSON.stringify(movimientos));
+    return true;
+}
 
 function mostrarSolicitudesAdmin(
     filtros = filtrosSolicitudesActuales,
@@ -468,6 +750,12 @@ let html = `
         </label>
         <label>Precio
             <input id="nuevoPrecio" type="number" placeholder="Opcional" min="0" step="0.01">
+        </label>
+        <label>Stock actual
+            <input id="nuevoStock" type="number" placeholder="Sin control" min="0" step="1">
+        </label>
+        <label>Stock mínimo
+            <input id="nuevoStockMinimo" type="number" placeholder="0" min="0" step="1" value="0">
         </label>
         <label>Subcategoría
             <input id="nuevaSubcategoria" placeholder="Ej. Bebidas">
@@ -1052,12 +1340,24 @@ async function crearProducto(){
     const nombre = document.getElementById("nuevoNombre").value.trim();
     const precioTexto = document.getElementById("nuevoPrecio").value.trim();
     const precio = precioTexto === "" ? null : Number(precioTexto);
+    const stockTexto = document.getElementById("nuevoStock").value.trim();
+    const stockMinimoTexto = document.getElementById("nuevoStockMinimo").value.trim();
+    const stockValidado = stockTexto === ""
+        ? {valida:true, cantidad:null}
+        : validarCantidadInventario(stockTexto);
+    const stockMinimoValidado = validarCantidadInventario(
+        stockMinimoTexto === "" ? 0 : stockMinimoTexto
+    );
     const unidad = document.getElementById("nuevaUnidad").value;
     const categoria = document.getElementById("nuevaCategoria").value;
     const subcategoria = document.getElementById("nuevaSubcategoria").value.trim();
 
-    if(!nombre || (precio !== null && (!Number.isFinite(precio) || precio < 0)) || !unidad || !categoria){
-        alert("Ingresa nombre, una categoría y una unidad. El precio es opcional.");
+    if(!nombre || (precio !== null && (!Number.isFinite(precio) || precio < 0)) ||
+        !unidad || !categoria || !stockValidado.valida || !stockMinimoValidado.valida ||
+        (stockValidado.cantidad !== null && !Number.isSafeInteger(stockValidado.cantidad)) ||
+        !Number.isSafeInteger(stockMinimoValidado.cantidad)
+    ){
+        alert("Ingresa nombre, una categoría y una unidad. El precio es opcional; stock y mínimo deben ser enteros no negativos.");
         return;
     }
 
@@ -1067,7 +1367,9 @@ async function crearProducto(){
         precio,
         categoria,
         subcategoria,
-        unidad
+        unidad,
+        stock:stockValidado.cantidad,
+        stockMinimo:stockMinimoValidado.cantidad
     };
     productos.push(nuevoProducto);
 
@@ -1114,6 +1416,10 @@ function editarProducto(id){
                 <label>Subcategoría<input id="editarProductoSubcategoria"
                     value="${escaparHTML(producto.subcategoria || "")}"></label>
                 <label>Unidad<select id="editarProductoUnidad" required>${unidadOptions}</select></label>
+                <label>Stock actual<input id="editarProductoStock" type="number" min="0" step="1"
+                    value="${producto.stock ?? ""}" placeholder="Sin control"></label>
+                <label>Stock mínimo<input id="editarProductoStockMinimo" type="number" min="0" step="1"
+                    value="${producto.stockMinimo ?? 0}"></label>
                 <button type="submit">Guardar cambios</button>
             </div>
         </form>
@@ -1131,15 +1437,29 @@ async function guardarEdicionProducto(event, id){
     const nombre = document.getElementById("editarProductoNombre").value.trim();
     const precioTexto = document.getElementById("editarProductoPrecio").value.trim();
     const precio = precioTexto === "" ? null : Number(precioTexto);
+    const stockTexto = document.getElementById("editarProductoStock").value.trim();
+    const stockMinimoTexto = document.getElementById("editarProductoStockMinimo").value.trim();
+    const stockValidado = stockTexto === ""
+        ? {valida:true, cantidad:null}
+        : validarCantidadInventario(stockTexto);
+    const stockMinimoValidado = validarCantidadInventario(
+        stockMinimoTexto === "" ? 0 : stockMinimoTexto
+    );
 
-    if(!nombre || (precio !== null && (!Number.isFinite(precio) || precio < 0))){
-        alert("Ingresa un nombre y un precio válido, o deja el precio vacío.");
+    if(!nombre || (precio !== null && (!Number.isFinite(precio) || precio < 0)) ||
+        !stockValidado.valida || !stockMinimoValidado.valida
+        || (stockValidado.cantidad !== null && !Number.isSafeInteger(stockValidado.cantidad))
+        || !Number.isSafeInteger(stockMinimoValidado.cantidad)
+    ){
+        alert("Ingresa un nombre, un precio válido o vacío y stocks enteros no negativos.");
         return;
     }
 
     const copiaAnterior = {...producto};
     producto.nombre = nombre;
     producto.precio = precio;
+    producto.stock = stockValidado.cantidad;
+    producto.stockMinimo = stockMinimoValidado.cantidad;
     producto.categoria = document.getElementById("editarProductoCategoria").value;
     producto.subcategoria = document.getElementById("editarProductoSubcategoria").value.trim();
     producto.unidad = document.getElementById("editarProductoUnidad").value;

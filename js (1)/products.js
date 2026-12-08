@@ -263,12 +263,19 @@ function cargarCatalogoCemaz(){
     catalogoInicialCemaz.forEach(productoCatalogo => {
         const llave = `${normalizarTextoCatalogo(productoCatalogo.categoria)}|${normalizarNombreCatalogo(productoCatalogo.nombre)}`;
         const indiceExistente = indicesPorProducto.get(llave);
-        const producto = {
-            ...productoCatalogo,
-            id:indiceExistente === undefined
-                ? Date.now() + Math.random()
-                : productos[indiceExistente].id
-        };
+        const productoExistente = indiceExistente === undefined
+            ? null
+            : productos[indiceExistente];
+        const producto = productoExistente
+            ? {
+                ...productoCatalogo,
+                ...productoExistente,
+                id:productoExistente.id
+            }
+            : {
+                ...productoCatalogo,
+                id:Date.now() + Math.random()
+            };
 
         if(indiceExistente === undefined){
             indicesPorProducto.set(llave, productos.length);

@@ -94,6 +94,10 @@ function mostrarSistema() {
                 📦 Productos
             </button>
 
+            <button onclick="mostrarInventario()">
+                📦 Inventario
+            </button>
+
             <button onclick="mostrarUsuarios()">
                 👥 Usuarios
             </button>

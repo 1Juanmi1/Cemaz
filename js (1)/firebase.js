@@ -206,6 +206,29 @@ function persistirProductosFirebase(productosEliminados = []){
     });
 }
 
+function guardarMovimientoInventarioFirebase(movimiento){
+    if(!firestoreDb){
+        return Promise.resolve(true);
+    }
+
+    if(usuarioActual?.rol !== "admin" || !usuarioActual?.uid){
+        reportarErrorFirebase("guardar movimientos de inventario", {
+            code:"permission-denied"
+        });
+        return Promise.resolve(false);
+    }
+
+    const id = String(movimiento.id);
+    return firestoreDb.collection("inventoryMovements").doc(id).set({
+        ...movimiento,
+        uid:movimiento.uid || usuarioActual.uid,
+        usuario:movimiento.usuario || usuarioActual.usuario || ""
+    }).then(() => true).catch(error => {
+        reportarErrorFirebase("guardar movimientos de inventario", error);
+        return false;
+    });
+}
+
 function eliminarProductoFirebase(id){
     if(!firestoreDb || usuarioActual?.rol !== "admin"){
         return Promise.resolve(true);
