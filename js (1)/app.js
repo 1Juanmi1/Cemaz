@@ -354,6 +354,9 @@ function renderCatalogoUsuario(restaurarFoco = false){
         (adminActivo || producto.categoria === usuarioActual.categoria) &&
         producto.nombre.toLocaleLowerCase().includes(texto)
     );
+    const productosBajos = adminActivo
+        ? new Set(productosConStockBajo(productos).map(producto => String(producto.id)))
+        : new Set();
 
     const grupos = productosVisibles.reduce((resultado, producto) => {
         const subcategoria = producto.subcategoria || "Otros";
@@ -396,10 +399,16 @@ function renderCatalogoUsuario(restaurarFoco = false){
         `;
 
         grupos[subcategoria].forEach(producto => {
+            const stockControlado = adminActivo && validarCantidadInventario(producto.stock).valida;
+            const stockBajo = productosBajos.has(String(producto.id));
             html += `
                 <article class="producto-card">
                     <h3>${escaparHTML(producto.nombre)}</h3>
                     <p>📦 ${escaparHTML(producto.unidad || "-")}</p>
+                    ${adminActivo ? `
+                        <p class="inventory-status">${stockControlado ? `Stock: ${Number(producto.stock)}` : "Sin control"}</p>
+                        ${stockBajo ? `<p class="inventory-status inventory-status-low" role="status">Stock bajo</p>` : ""}
+                    ` : ""}
                     <div class="cantidad">
                         <button aria-label="Quitar ${escaparHTML(producto.nombre)}"
                             onclick="quitarProducto(${producto.id})">−</button>

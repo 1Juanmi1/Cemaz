@@ -144,6 +144,30 @@ test("admin navigation opens a combined order view with the full catalog and sha
     assert.match(catalog, /Jabón/);
 });
 
+test("admin order catalog shows stock status without exposing it to regular users", () => {
+    const products = [
+        {id:"low", nombre:"Bajo", categoria:"Cocina", subcategoria:"Granos", stock:2, stockMinimo:3},
+        {id:"available", nombre:"Disponible", categoria:"Cocina", subcategoria:"Granos", stock:9, stockMinimo:3},
+        {id:"untracked", nombre:"Sin control", categoria:"Cocina", subcategoria:"Granos"}
+    ];
+    const admin = loadWorkspace({products});
+
+    admin.context.mostrarPedidoAdmin();
+    const adminCatalog = admin.elements.get("catalogoPedidoAdmin").innerHTML;
+    assert.match(adminCatalog, /Stock: 2/);
+    assert.match(adminCatalog, /Stock bajo/);
+    assert.match(adminCatalog, /Stock: 9/);
+    assert.match(adminCatalog, /Sin control/);
+
+    const user = loadWorkspace({
+        products,
+        user:{uid:"user-1", usuario:"Cocina", rol:"usuario", categoria:"Cocina", activo:true}
+    });
+    user.context.mostrarSistema();
+    const userCatalog = user.elements.get("listaProductos").innerHTML;
+    assert.doesNotMatch(userCatalog, /class="inventory-status|Stock:|Stock bajo/);
+});
+
 test("admins can add products from multiple categories but regular users cannot cross categories", () => {
     const products = [
         {id:"rice", nombre:"Arroz", categoria:"Cocina", unidad:"Libra"},

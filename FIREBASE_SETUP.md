@@ -70,6 +70,8 @@ En el catálogo, los usuarios pueden escribir la cantidad solicitada y adjuntar 
 
 El administrador también puede consultar una gráfica con los 10 productos más solicitados por cantidad en todo el historial, sin importar el estado de cada producto. Cambiar cantidades en el catálogo actualiza el carrito sin volver a dibujar la lista de productos.
 
+En **Inventario**, el administrador puede registrar el stock actual y mínimo de cada producto, además de entradas y ajustes manuales. `stock` y `stockMinimo` son opcionales; un producto sin stock definido aparece como **Sin control**. Cada movimiento manual se registra en `inventoryMovements`. Al completar una solicitud, se descuentan únicamente los productos marcados `Comprado` o `Comprado Más`; crear una solicitud pendiente no modifica existencias. En modo local, el inventario y los movimientos se guardan en este navegador.
+
 Si Firestore rechaza una solicitud, publica `firestore.rules` desde la consola del mismo proyecto indicado en `js/firebase-config.js`. Las reglas aceptan el campo opcional `urgente` solo como booleano. Revisa además que `users/{UID}` use el UID de Authentication y tenga `activo: true`, `usuario` y `categoria` iguales a los del perfil con el que se inició sesión. La aplicación conservará el borrador y mostrará el error en el carrito.
 
 ## 5. Datos que se inicializan

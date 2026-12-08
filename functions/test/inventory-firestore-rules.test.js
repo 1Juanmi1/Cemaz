@@ -47,6 +47,12 @@ test.beforeEach(async () => {
                 usuario: "Inactive Admin",
                 categoria: "Bebidas"
             }),
+            setDoc(doc(db, "users/null-active-admin"), {
+                rol: "admin",
+                activo: null,
+                usuario: "Null Active Admin",
+                categoria: "Bebidas"
+            }),
             setDoc(doc(db, "users/regular"), {
                 rol: "usuario",
                 activo: true,
@@ -180,6 +186,19 @@ test("inactive admin cannot update product stock", async () => {
     });
 
     await assertFails(updateDoc(doc(db, "products/product-1"), {stock: 3}));
+});
+
+test("admin profile with a non-true active flag cannot write inventory", async () => {
+    const db = testEnvironment.authenticatedContext("null-active-admin").firestore();
+
+    await assertFails(setDoc(doc(db, "products/null-active-stock"), {
+        categoria: "Bebidas",
+        stock: 3
+    }));
+    await assertFails(setDoc(doc(db, "inventoryMovements/null-active-movement"), {
+        productId: "product-1",
+        cantidad: 1
+    }));
 });
 
 test("product stock accepts null, absent, and nonnegative integer values only", async () => {

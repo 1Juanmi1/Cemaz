@@ -12,7 +12,7 @@ service cloud.firestore {
 
     function activeUser() {
       return profileExists() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activo != false;
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activo == true;
     }
 
     function isAdmin() {
