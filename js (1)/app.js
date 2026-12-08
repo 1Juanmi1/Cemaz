@@ -82,6 +82,10 @@ function mostrarSistema() {
                 📋 Solicitudes
             </button>
 
+            <button onclick="mostrarPedidoAdmin()">
+                🛒 Realizar pedido
+            </button>
+
             <button onclick="mostrarResumenSemanal()">
                 📅 Resumen semanal
             </button>
@@ -292,6 +296,7 @@ function mostrarDashboard(){
 }
 
 function mostrarProductos() {
+    contenedorCatalogoActual = "listaProductos";
     renderCatalogoUsuario();
 }
 
@@ -302,6 +307,7 @@ function actualizarCantidadesCatalogo(){
 }
 
 function renderProductosUsuario(){
+    contenedorCatalogoActual = "listaProductos";
     renderCatalogoUsuario();
 }
 function filtrarProductosUsuario(){
@@ -310,6 +316,7 @@ function filtrarProductosUsuario(){
 
 const gruposCatalogoAbiertos = new Set();
 let catalogoUsuarioInicializado = false;
+let contenedorCatalogoActual = "listaProductos";
 
 function actualizarEstadoGrupoCatalogo(grupo){
     if(grupo.open){
@@ -331,7 +338,7 @@ function escaparHTML(valor){
 
 function renderCatalogoUsuario(restaurarFoco = false){
 
-    const contenedor = document.getElementById("listaProductos");
+    const contenedor = document.getElementById(contenedorCatalogoActual);
 
     if(!contenedor || !usuarioActual){
         return;
@@ -342,8 +349,9 @@ function renderCatalogoUsuario(restaurarFoco = false){
         document.getElementById("buscarUsuario")?.value || ""
     ).trim().toLocaleLowerCase();
 
+    const adminActivo = usuarioActual.rol === "admin" && usuarioActual.activo === true;
     const productosVisibles = productos.filter(producto =>
-        producto.categoria === usuarioActual.categoria &&
+        (adminActivo || producto.categoria === usuarioActual.categoria) &&
         producto.nombre.toLocaleLowerCase().includes(texto)
     );
 

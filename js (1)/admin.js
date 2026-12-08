@@ -10,6 +10,33 @@ let paginaProductosAdmin = 1;
 const productosPorPaginaAdmin = 30;
 let busquedaInventarioAdmin = "";
 
+function mostrarPedidoAdmin(){
+    if(usuarioActual?.rol !== "admin" || usuarioActual.activo !== true){
+        alert("Solo un administrador activo puede realizar pedidos combinados.");
+        return;
+    }
+
+    const contenedor = document.getElementById("listaProductos");
+    if(!contenedor){
+        return;
+    }
+
+    contenedor.innerHTML = `
+        <div class="layout admin-order-layout">
+            <section id="catalogoPedidoAdmin" aria-label="Catálogo completo"></section>
+            <section class="panelCarrito">
+                <h2>🛒 Pedido administrativo</h2>
+                <div id="carrito"></div>
+            </section>
+        </div>
+    `;
+    contenedorCatalogoActual = "catalogoPedidoAdmin";
+    gruposCatalogoAbiertos.clear();
+    catalogoUsuarioInicializado = false;
+    renderCatalogoUsuario();
+    actualizarCarrito();
+}
+
 function mostrarInventario(){
     const catalogo = [...productos].sort((a, b) =>
         String(a.nombre || "").localeCompare(String(b.nombre || ""), "es")
@@ -428,7 +455,9 @@ function mostrarSolicitudesAdmin(
 }
 
 function solicitudEstaCompletada(solicitud){
-    return solicitud.completada === true || solicitud.estado === "Comprado";
+    return solicitud.completada === true ||
+        solicitud.estado === "Comprado" ||
+        solicitud.estado === "Completada";
 }
 
 function cambiarSeccionSolicitudes(seccion){
@@ -503,6 +532,274 @@ function guardarObservacionProducto(solicitudIndex, productoId, observacion){
     guardarSolicitudes(solicitudes[solicitudIndex]);
 }
 
+function obtenerProductosComprados(solicitud){
+    const requeridos = new Map();
+    (Array.isArray(solicitud?.productos) ? solicitud.productos : []).forEach(item => {
+        if(!item || (item.estado !== "Comprado" && item.estado !== "Comprado Más")){
+            return;
+        }
+
+        const cantidad = Number(item.cantidad);
+        if(item.id === undefined || item.id === null ||
+            !Number.isSafeInteger(cantidad) || cantidad <= 0
+        ){
+            return;
+        }
+
+        const clave = String(item.id);
+        const existente = requeridos.get(clave);
+        if(existente){
+            existente.cantidad += cantidad;
+        }else{
+            requeridos.set(clave, {
+                id:item.id,
+                nombre:item.nombre || "",
+                cantidad
+            });
+        }
+    });
+    return [...requeridos.values()];
+}
+
+function validarDescuentosSolicitud(solicitud, catalogo){
+    const productosComprados = obtenerProductosComprados(solicitud);
+    const idsCatalogo = new Set(catalogo.map(producto => String(producto.id)));
+    const faltantesProducto = productosComprados
+        .filter(item => !idsCatalogo.has(String(item.id)))
+        .map(item => ({
+            ...item,
+            disponible:0,
+            motivo:"missing"
+        }));
+    const {descuentos, faltantes:stockInsuficiente} =
+        calcularDescuentosPedido(solicitud, catalogo);
+
+    return {
+        descuentos,
+        faltantes:[
+            ...faltantesProducto,
+            ...stockInsuficiente.map(item => ({...item, motivo:"insufficient-stock"}))
+        ]
+    };
+}
+
+function movimientosPedido(solicitud, descuentos, catalogo){
+    const fecha = new Date().toISOString();
+    const creadoEn = Date.now();
+    return descuentos.map(descuento => {
+        const producto = catalogo.find(item =>
+            String(item.id) === String(descuento.id)
+        );
+        const cantidadAnterior = Number(producto.stock);
+        const cantidadNueva = cantidadAnterior - descuento.cantidad;
+        return {
+            id:`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            productoId:producto.id,
+            nombre:producto.nombre || descuento.nombre || "",
+            tipo:"pedido",
+            cantidad:-descuento.cantidad,
+            cantidadAnterior,
+            cantidadNueva,
+            motivo:`Solicitud ${solicitud.id}`,
+            requestId:String(solicitud.id),
+            uid:solicitud.uid || usuarioActual?.uid || null,
+            usuario:solicitud.usuario || usuarioActual?.usuario || null,
+            fecha,
+            creadoEn
+        };
+    });
+}
+
+function obtenerSolicitudEnMemoria(solicitud){
+    return Array.isArray(solicitudes)
+        ? solicitudes.find(item => String(item.id) === String(solicitud.id)) || solicitud
+        : solicitud;
+}
+
+async function completarSolicitudConInventario(solicitud){
+    if(!solicitud || solicitud.id === undefined || solicitud.id === null){
+        throw new Error("No se encontró la solicitud que se quiere completar.");
+    }
+
+    if(firestoreDb){
+        const solicitudRef = firestoreDb.collection("requests").doc(String(solicitud.id));
+        const resultado = await firestoreDb.runTransaction(async transaccion => {
+            const solicitudSnapshot = await transaccion.get(solicitudRef);
+            if(!solicitudSnapshot.exists){
+                throw new Error("No se encontró la solicitud en Firebase.");
+            }
+
+            const solicitudActual = {
+                ...solicitudSnapshot.data(),
+                id:String(solicitud.id)
+            };
+            if(solicitudEstaCompletada(solicitudActual)){
+                return {
+                    ok:true,
+                    yaAplicada:true,
+                    faltantes:[],
+                    solicitudActualizada:solicitudActual
+                };
+            }
+
+            const productosComprados = obtenerProductosComprados(solicitudActual);
+            const lecturas = [];
+            for(const item of productosComprados){
+                const referencia = firestoreDb.collection("products").doc(String(item.id));
+                const snapshot = await transaccion.get(referencia);
+                lecturas.push({item, referencia, snapshot});
+            }
+
+            const catalogo = lecturas
+                .filter(lectura => lectura.snapshot.exists)
+                .map(lectura => ({
+                    ...lectura.snapshot.data(),
+                    id:lectura.snapshot.data().id ?? lectura.snapshot.id ?? lectura.item.id
+                }));
+            const validacion = validarDescuentosSolicitud(solicitudActual, catalogo);
+            if(validacion.faltantes.length > 0){
+                return {
+                    ok:false,
+                    yaAplicada:false,
+                    faltantes:validacion.faltantes
+                };
+            }
+
+            const descuentos = validacion.descuentos;
+            const movimientos = movimientosPedido(solicitudActual, descuentos, catalogo);
+            descuentos.forEach(descuento => {
+                const referencia = firestoreDb.collection("products").doc(String(descuento.id));
+                const producto = catalogo.find(item =>
+                    String(item.id) === String(descuento.id)
+                );
+                transaccion.update(referencia, {
+                    stock:Number(producto.stock) - descuento.cantidad
+                });
+            });
+            movimientos.forEach(movimiento => {
+                const referencia = firestoreDb.collection("inventoryMovements")
+                    .doc(String(movimiento.id));
+                transaccion.set(referencia, movimiento);
+            });
+            transaccion.update(solicitudRef, {
+                completada:true,
+                estado:"Completada"
+            });
+
+            return {
+                ok:true,
+                yaAplicada:false,
+                faltantes:[],
+                descuentos,
+                solicitudActualizada:{
+                    ...solicitudActual,
+                    completada:true,
+                    estado:"Completada"
+                }
+            };
+        });
+
+        if(resultado.ok){
+            if(!resultado.yaAplicada){
+                (resultado.descuentos || []).forEach(descuento => {
+                    const productoLocal = productos.find(item =>
+                        String(item.id) === String(descuento.id)
+                    );
+                    if(productoLocal){
+                        productoLocal.stock =
+                            Number(productoLocal.stock) - descuento.cantidad;
+                    }
+                });
+                localStorage.setItem("productos", JSON.stringify(productos));
+            }
+            const solicitudLocal = obtenerSolicitudEnMemoria(solicitud);
+            Object.assign(solicitudLocal, resultado.solicitudActualizada || {
+                completada:true,
+                estado:"Completada"
+            });
+            localStorage.setItem("solicitudes", JSON.stringify(solicitudes));
+        }
+
+        return {
+            ok:resultado.ok,
+            yaAplicada:resultado.yaAplicada,
+            faltantes:resultado.faltantes
+        };
+    }
+
+    const solicitudLocal = obtenerSolicitudEnMemoria(solicitud);
+    if(solicitudEstaCompletada(solicitudLocal)){
+        return {ok:true, yaAplicada:true, faltantes:[]};
+    }
+
+    const validacion = validarDescuentosSolicitud(solicitudLocal, productos);
+    if(validacion.faltantes.length > 0){
+        return {
+            ok:false,
+            yaAplicada:false,
+            faltantes:validacion.faltantes
+        };
+    }
+
+    const claves = ["productos", "inventoryMovements", "solicitudes"];
+    const almacenAnterior = Object.fromEntries(
+        claves.map(clave => [clave, localStorage.getItem(clave)])
+    );
+    const stockAnterior = productos.map(producto => producto.stock);
+    const solicitudAnterior = {
+        estado:solicitudLocal.estado,
+        completada:solicitudLocal.completada
+    };
+    try{
+        const movimientos = movimientosPedido(
+            solicitudLocal,
+            validacion.descuentos,
+            productos
+        );
+        validacion.descuentos.forEach(descuento => {
+            const producto = productos.find(item =>
+                String(item.id) === String(descuento.id)
+            );
+            producto.stock = Number(producto.stock) - descuento.cantidad;
+        });
+
+        const movimientosGuardados = JSON.parse(
+            localStorage.getItem("inventoryMovements") || "[]"
+        );
+        if(!Array.isArray(movimientosGuardados)){
+            throw new Error("Los movimientos locales de inventario no son válidos.");
+        }
+        movimientosGuardados.push(...movimientos);
+        localStorage.setItem("productos", JSON.stringify(productos));
+        localStorage.setItem("inventoryMovements", JSON.stringify(movimientosGuardados));
+
+        solicitudLocal.completada = true;
+        solicitudLocal.estado = "Completada";
+        if(Array.isArray(solicitudes) &&
+            !solicitudes.some(item => String(item.id) === String(solicitudLocal.id))
+        ){
+            solicitudes.push(solicitudLocal);
+        }
+        localStorage.setItem("solicitudes", JSON.stringify(solicitudes));
+    }catch(error){
+        productos.forEach((producto, index) => {
+            producto.stock = stockAnterior[index];
+        });
+        solicitudLocal.estado = solicitudAnterior.estado;
+        solicitudLocal.completada = solicitudAnterior.completada;
+        claves.forEach(clave => {
+            if(almacenAnterior[clave] === null){
+                localStorage.removeItem(clave);
+            }else{
+                localStorage.setItem(clave, almacenAnterior[clave]);
+            }
+        });
+        throw error;
+    }
+
+    return {ok:true, yaAplicada:false, faltantes:[]};
+}
+
 async function compraCompleta(index){
     const solicitud = solicitudes[index];
 
@@ -510,17 +807,24 @@ async function compraCompleta(index){
         return;
     }
 
-    const estadoAnterior = solicitud.estado;
-    const completadaAnterior = solicitud.completada;
-    solicitud.completada = true;
-    solicitud.estado = "Completada";
+    let resultado;
+    try{
+        resultado = await completarSolicitudConInventario(solicitud);
+    }catch(error){
+        alert(`No se pudo completar la solicitud: ${error.message || "error desconocido."}`);
+        return;
+    }
 
-    const guardado = await guardarSolicitudes(solicitud);
-
-    if(!guardado){
-        solicitud.completada = completadaAnterior;
-        solicitud.estado = estadoAnterior;
-        mostrarSolicitudesAdmin(filtrosSolicitudesActuales, "pendientes");
+    if(!resultado.ok){
+        const mensajes = resultado.faltantes.map(item =>
+            item.motivo === "missing"
+                ? `${item.nombre || `Producto ${item.id}`} no existe en el catálogo`
+                : `${item.nombre || `Producto ${item.id}`} (disponible: ${item.disponible}, requerido: ${item.requerido})`
+        );
+        const etiqueta = resultado.faltantes.some(item => item.motivo === "missing")
+            ? "No se puede completar: falta un producto del catálogo."
+            : "No se puede completar: stock insuficiente.";
+        alert(`${etiqueta} ${mensajes.join("; ")}`);
         return;
     }
 

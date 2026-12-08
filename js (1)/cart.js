@@ -4,6 +4,15 @@ let solicitudUrgente = false;
 let solicitudEnviando = false;
 let mensajeSolicitud = "";
 
+function puedeSolicitarProducto(producto){
+    if(!producto || !usuarioActual){
+        return false;
+    }
+
+    return usuarioActual.rol === "admin" && usuarioActual.activo === true ||
+        producto.categoria === usuarioActual.categoria;
+}
+
 function agregarProducto(id){
 
     const producto =
@@ -11,11 +20,7 @@ function agregarProducto(id){
         p => String(p.id) === String(id)
     );
 
-    if(
-        !producto ||
-        !usuarioActual ||
-        producto.categoria !== usuarioActual.categoria
-    ){
+    if(!puedeSolicitarProducto(producto)){
         return;
     }
 
@@ -103,7 +108,7 @@ function establecerCantidadProducto(id, valor){
     }else{
         const producto = productos.find(producto => String(producto.id) === String(id));
 
-        if(!producto || !usuarioActual || producto.categoria !== usuarioActual.categoria){
+        if(!puedeSolicitarProducto(producto)){
             return;
         }
 
@@ -168,6 +173,8 @@ async function enviarSolicitud(){
     }
 
     const observaciones = observacionesSolicitud.trim();
+    const pedidoAdministrativo =
+        usuarioActual?.rol === "admin" && usuarioActual.activo === true;
 
     if(carrito.length === 0 && !observaciones){
 
@@ -184,7 +191,9 @@ async function enviarSolicitud(){
         usuarioActual.usuario,
 
         categoria:
-        usuarioActual.categoria,
+        pedidoAdministrativo ? "Administración" : usuarioActual.categoria,
+
+        ...(pedidoAdministrativo ? {pedidoAdministrativo:true} : {}),
 
         fecha:
         new Date().toISOString(),
