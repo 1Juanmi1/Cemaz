@@ -1458,3 +1458,56 @@ html[data-theme="oscuro"] .inventory-status-low{
         text-align:left;
     }
 }
+/* Por comprar */
+.shopping-list{
+    list-style:none;
+    padding:0;
+    display:grid;
+    gap:10px;
+}
+.shopping-item{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    padding:14px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:12px;
+}
+.shopping-info{
+    flex:1 1 220px;
+}
+.shopping-quantity{
+    margin-left:8px;
+    font-weight:700;
+}
+.shopping-detail{
+    margin:6px 0 0;
+    padding-left:18px;
+    color:var(--muted);
+    font-size:.9em;
+}
+.shopping-actions{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:8px;
+}
+.shopping-actions button{
+    width:auto;
+    min-height:44px;
+}
+.shopping-actions .shopping-secondary{
+    background:transparent;
+    color:var(--ink);
+    border:1px solid var(--border);
+}
+.shopping-item-done .shopping-info{
+    opacity:.65;
+}
+#panelPorComprar .request-observation ul{
+    margin:6px 0 0;
+    padding-left:18px;
+}

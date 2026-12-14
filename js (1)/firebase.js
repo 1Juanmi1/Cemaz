@@ -362,6 +362,8 @@ function escucharSolicitudesFirebase(){
 
             if(document.getElementById("panelSolicitudes")){
                 mostrarSolicitudesAdmin(filtrosSolicitudesActuales);
+            }else if(document.getElementById("panelPorComprar")){
+                mostrarPorComprar();
             }
         },
         error => reportarErrorFirebase("escuchar solicitudes", error)

@@ -82,6 +82,10 @@ function mostrarSistema() {
                 📋 Solicitudes
             </button>
 
+            <button onclick="mostrarPorComprar()">
+                🧾 Por comprar
+            </button>
+
             <button onclick="mostrarPedidoAdmin()">
                 🛒 Realizar pedido
             </button>
